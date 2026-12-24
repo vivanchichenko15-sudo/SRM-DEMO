@@ -1,0 +1,986 @@
+// Prisma Schema для Robotics ERP
+// Обновленная структура с разделением на продукт и закупки
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// СТРУКТУРА ПРОДУКТА
+// ============================================
+
+model Project {
+  id                String    @id @default(uuid())
+  name              String    @db.VarChar(200)
+  code              String    @unique @db.VarChar(50)
+  description       String?
+  customer          String?   @db.VarChar(300)
+  team              String?   @db.VarChar(500)
+  status            String    @default("active") @db.VarChar(50) // active, paused, inactive
+  responsibleUserId String?   @map("responsible_user_id")
+  startDate         DateTime? @map("start_date") @db.Date
+  deadlineDate      DateTime? @map("deadline_date") @db.Date
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  responsibleUser  User?             @relation("ProjectResponsible", fields: [responsibleUserId], references: [id])
+  models           Model[]
+  modelGenerations ModelGeneration[]
+  partLists        PartList[]
+
+  @@map("projects")
+}
+
+// Модель / поколение робота (например, «4 поколение», код 4)
+model ModelGeneration {
+  id          String   @id @default(uuid())
+  projectId   String   @map("project_id")
+  code        String   @db.VarChar(20)
+  name        String   @db.VarChar(200)
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versions Model[]
+
+  @@unique([projectId, code])
+  @@index([projectId])
+  @@map("model_generations")
+}
+
+// Версия модели (например, «1», код 1) — владелец спецификации и закупочного контура
+model Model {
+  id           String    @id @default(uuid())
+  projectId    String    @map("project_id")
+  generationId String    @map("generation_id")
+  name         String    @db.VarChar(200)
+  code         String    @db.VarChar(100)
+  description  String?
+  status       String    @default("planning") @db.VarChar(50) // planning, in_development, development_completed, assembly, testing, ready
+  deadlineDate DateTime? @map("deadline_date") @db.Date
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  project        Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  generation     ModelGeneration      @relation(fields: [generationId], references: [id], onDelete: Cascade)
+  nodes          Node[]
+  waves          Wave[]
+  specItems      SpecItem[]
+  partLists      PartList[]
+  instances      ModelInstance[]
+  itemExclusions ModelItemExclusion[]
+  specSnapshots  ModelSpecSnapshot[]
+  specImports    ModelSpecImport[]
+  specChangeReviews SpecChangeReview[]
+
+  @@unique([generationId, code])
+  @@map("models")
+}
+
+model Node {
+  id                    String    @id @default(uuid())
+  modelId               String    @map("model_id")
+  name                  String    @db.VarChar(200)
+  description           String?
+  code                  String?   @db.VarChar(200)
+  revision              String?   @db.VarChar(50)
+  itemType              String?   @map("item_type") @db.VarChar(100)
+  material              String?   @db.VarChar(300)
+  finish                String?   @db.VarChar(300)
+  revisionStatus        String?   @map("revision_status") @db.VarChar(100)
+  revisionApplicability String?   @map("revision_applicability") @db.VarChar(100)
+  quantity              Int?
+  unitMass              Decimal?  @map("unit_mass") @db.Decimal(30, 15)
+  assemblyMass          Decimal?  @map("assembly_mass") @db.Decimal(30, 15)
+  isComposite           Boolean?  @map("is_composite")
+  overallLength         Decimal?  @map("overall_length") @db.Decimal(30, 15)
+  overallWidth          Decimal?  @map("overall_width") @db.Decimal(30, 15)
+  overallHeight         Decimal?  @map("overall_height") @db.Decimal(30, 15)
+  lastModifiedAt        DateTime? @map("last_modified_at")
+  level                 Int?
+  sortOrder             Int?      @map("sort_order")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  model    Model     @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  subnodes Subnode[]
+
+  @@map("nodes")
+}
+
+model Subnode {
+  id                    String    @id @default(uuid())
+  nodeId                String    @map("node_id")
+  parentId              String?   @map("parent_id")
+  plmCode               String    @map("plm_code") @db.VarChar(200)
+  plmName               String    @map("plm_name") @db.VarChar(500)
+  revision              String?   @db.VarChar(50)
+  itemType              String?   @map("item_type") @db.VarChar(100)
+  material              String?   @db.VarChar(300)
+  finish                String?   @db.VarChar(300)
+  revisionStatus        String?   @map("revision_status") @db.VarChar(100)
+  revisionApplicability String?   @map("revision_applicability") @db.VarChar(100)
+  quantity              Int?
+  unitMass              Decimal?  @map("unit_mass") @db.Decimal(30, 15)
+  assemblyMass          Decimal?  @map("assembly_mass") @db.Decimal(30, 15)
+  isComposite           Boolean?  @map("is_composite")
+  overallLength         Decimal?  @map("overall_length") @db.Decimal(30, 15)
+  overallWidth          Decimal?  @map("overall_width") @db.Decimal(30, 15)
+  overallHeight         Decimal?  @map("overall_height") @db.Decimal(30, 15)
+  lastModifiedAt        DateTime? @map("last_modified_at")
+  level                 Int?
+  sortOrder             Int?      @map("sort_order")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  node     Node      @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  parent   Subnode?  @relation("SubnodeHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children Subnode[] @relation("SubnodeHierarchy")
+  items    Item[]
+  originalForItems Item[] @relation("ItemOriginalSubnode")
+
+  @@map("subnodes")
+}
+
+model Item {
+  id                    String    @id @default(uuid())
+  subnodeId             String    @map("subnode_id")
+  specItemId            String?   @map("spec_item_id")
+  decimalNumber         String    @map("decimal_number") @db.VarChar(100)
+  name                  String    @db.VarChar(500)
+  revision              String    @default("00") @db.VarChar(50)
+  material              String?   @db.VarChar(300)
+  finish                String?   @db.VarChar(300)
+  quantityPerInstance   Int       @default(1) @map("quantity_per_instance")
+  quantityPerNode       Int?      @map("quantity_per_node")
+  itemType              String    @default("detail") @map("item_type") @db.VarChar(100)
+  status                String    @default("recommended") @db.VarChar(100)
+  revisionApplicability String?   @map("revision_applicability") @db.VarChar(100)
+  unitMass              Decimal?  @map("unit_mass") @db.Decimal(30, 15)
+  assemblyMass          Decimal?  @map("assembly_mass") @db.Decimal(30, 15)
+  isComposite           Boolean?  @map("is_composite")
+  overallLength         Decimal?  @map("overall_length") @db.Decimal(30, 15)
+  overallWidth          Decimal?  @map("overall_width") @db.Decimal(30, 15)
+  overallHeight         Decimal?  @map("overall_height") @db.Decimal(30, 15)
+  lastModifiedAt        DateTime? @map("last_modified_at")
+  link                  String?
+  linkManual            Boolean   @default(false) @map("link_manual")
+  comment               String?
+  isManual              Boolean   @default(false) @map("is_manual")
+  originalSubnodeId     String?   @map("original_subnode_id")
+  originalPathKey       String?   @map("original_path_key")
+  level                 Int?
+  sortOrder             Int?      @map("sort_order")
+  uploadedAt            DateTime  @default(now()) @map("uploaded_at")
+  changeType            String?   @map("change_type") @db.VarChar(50) // added, changed, revision_changed
+  previousRevision      String?   @map("previous_revision") @db.VarChar(50)
+  changeReason          String?   @map("change_reason") @db.VarChar(500)
+  changeDetails         Json?     @map("change_details")
+  changedAt             DateTime? @map("changed_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  subnode            Subnode             @relation(fields: [subnodeId], references: [id], onDelete: Cascade)
+  specItem           SpecItem?           @relation(fields: [specItemId], references: [id], onDelete: SetNull)
+  originalSubnode    Subnode?            @relation("ItemOriginalSubnode", fields: [originalSubnodeId], references: [id], onDelete: SetNull)
+  revisions          ItemRevision[]
+  quotationItems     QuotationItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+  batchItems         BatchItem[]
+
+  @@index([specItemId])
+  @@map("items")
+}
+
+// Стабильная логическая позиция спецификации версии (модель + ID элемента + ревизия).
+// decimal_number и revision хранятся в нормализованном виде (trim + lower).
+model SpecItem {
+  id            String   @id @default(uuid())
+  modelId       String   @map("model_id")
+  decimalNumber String   @map("decimal_number") @db.VarChar(100)
+  revision      String   @default("00") @db.VarChar(50)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  model         Model          @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  items         Item[]
+  partListLines PartListLine[]
+
+  @@unique([modelId, decimalNumber, revision])
+  @@index([modelId])
+  @@map("spec_items")
+}
+
+model ItemRevision {
+  id          String   @id @default(uuid())
+  itemId      String   @map("item_id")
+  oldRevision String   @map("old_revision") @db.VarChar(50)
+  newRevision String   @map("new_revision") @db.VarChar(50)
+  changeType  String   @map("change_type") @db.VarChar(50) // changed, added, removed
+  changedAt   DateTime @default(now()) @map("changed_at")
+  notes       String?
+
+  // Relations
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@map("item_revisions")
+}
+
+// ============================================
+// ЦЕПОЧКА ЗАКУПОК
+// ============================================
+
+model Agent {
+  id            String   @id @default(uuid())
+  name          String   @db.VarChar(300)
+  contactPerson String?  @map("contact_person") @db.VarChar(200)
+  email         String?  @db.VarChar(200)
+  phone         String?  @db.VarChar(50)
+  address       String?
+  rating        Decimal? @db.Decimal(3, 2)
+  notes         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  purchaseOrders  PurchaseOrder[]
+  batches         AgentBatch[]
+  deliveryBatches DeliveryBatch[]
+  deliveries      Delivery[]
+
+  @@map("agents")
+}
+
+model Supplier {
+  id            String   @id @default(uuid())
+  name          String   @db.VarChar(300)
+  contactPerson String?  @map("contact_person") @db.VarChar(200)
+  email         String?  @db.VarChar(200)
+  phone         String?  @db.VarChar(50)
+  address       String?
+  country       String?  @db.VarChar(100)
+  isForeign     Boolean  @default(false) @map("is_foreign")
+  rating        Decimal? @db.Decimal(3, 2)
+  leadTimeDays  Int?     @map("lead_time_days")
+  notes         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  quotations             Quotation[]
+  quoteRequestRecipients QuoteRequestRecipient[]
+  purchaseOrders         PurchaseOrder[]
+  contracts              Contract[]
+
+  @@map("suppliers")
+}
+
+model Quotation {
+  id              String    @id @default(uuid())
+  supplierId      String    @map("supplier_id")
+  waveId          String?   @map("wave_id")
+  partListId      String?   @map("part_list_id")
+  quoteRequestId  String?   @map("quote_request_id")
+  quotationNumber String    @map("quotation_number") @db.VarChar(100)
+  quotationDate   DateTime  @map("quotation_date") @db.Date
+  validUntil      DateTime? @map("valid_until") @db.Date
+  totalAmount     Decimal?  @map("total_amount") @db.Decimal(15, 2)
+  currency        String    @default("USD") @db.VarChar(10)
+  currencyRate    Decimal?  @map("currency_rate") @db.Decimal(15, 4)
+  deliveryDays    Int?      @map("delivery_days")
+  status          String    @default("received") @db.VarChar(50) // received, accepted, rejected, negotiating
+  decisionType    String?   @map("decision_type") @db.VarChar(20) // collegial | personal (параметры КП)
+  procurementMethod String? @map("procurement_method") @db.VarChar(50)
+  filePath        String?   @map("file_path")
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  supplier          Supplier                @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  wave              Wave?                   @relation(fields: [waveId], references: [id])
+  partList          PartList?               @relation(fields: [partListId], references: [id], onDelete: SetNull)
+  quoteRequest      QuoteRequest?           @relation(fields: [quoteRequestId], references: [id], onDelete: SetNull)
+  items             QuotationItem[]
+  purchaseOrders    PurchaseOrder[]
+  files             ProcurementFile[]
+  selectedByLines   PartListLine[]          @relation("PartListLineSelectedQuotation")
+  selectedPartLists PartList[]              @relation("PartListSelectedQuotation")
+  wonDecisions      ProcurementDecision[]   @relation("DecisionWinnerQuotation")
+  requestRecipients QuoteRequestRecipient[]
+  contracts         Contract[]
+
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id             String   @id @default(uuid())
+  quotationId    String   @map("quotation_id")
+  itemId         String?  @map("item_id")
+  partListLineId String?  @map("part_list_line_id")
+  decimalNumber  String?  @map("decimal_number") @db.VarChar(100)
+  revision       String?  @db.VarChar(50)
+  name           String   @db.VarChar(500)
+  process        String?  @db.VarChar(200)
+  material       String?  @db.VarChar(200)
+  finish         String?  @db.VarChar(200)
+  unitCost       Decimal? @map("unit_cost") @db.Decimal(15, 2)
+  quantity       Int?
+  extendedTotal  Decimal? @map("extended_total") @db.Decimal(15, 2)
+  remarks        String?
+
+  // Relations
+  quotation    Quotation     @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  item         Item?         @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  partListLine PartListLine? @relation(fields: [partListLineId], references: [id], onDelete: SetNull)
+
+  @@map("quotation_items")
+}
+
+model PurchaseOrder {
+  id                String    @id @default(uuid())
+  waveId            String?   @map("wave_id")
+  quotationId       String?   @map("quotation_id")
+  supplierId        String?   @map("supplier_id")
+  partListId        String?   @map("part_list_id")
+  orderNumber       String    @unique @map("order_number") @db.VarChar(100)
+  orderDate         DateTime  @map("order_date") @db.Date
+  totalAmount       Decimal?  @map("total_amount") @db.Decimal(15, 2)
+  currency          String    @default("RUB") @db.VarChar(10)
+  currencyRate      Decimal?  @map("currency_rate") @db.Decimal(15, 4)
+  totalItems        Int       @default(0) @map("total_items")
+  receivedItems     Int       @default(0) @map("received_items")
+  procurementStatus String    @default("initiative") @map("procurement_status") @db.VarChar(50)
+  paymentStatus     String    @default("not_paid") @map("payment_status") @db.VarChar(50)
+  planDeliveryDate  DateTime? @map("plan_delivery_date") @db.Date
+  factDeliveryDate  DateTime? @map("fact_delivery_date") @db.Date
+  trackingNumber    String?   @map("tracking_number") @db.VarChar(200)
+  procurementId     String?   @map("procurement_id") @db.VarChar(100)
+  procedureNumber   String?   @map("procedure_number") @db.VarChar(100)
+  agentId           String?   @map("agent_id")
+  decisionId        String?   @map("decision_id")
+  deliveryTerm      String?   @map("delivery_term") @db.VarChar(200)
+  externalCsStatus  String    @default("not_started") @map("external_cs_status") @db.VarChar(50)
+  contractStatus    String    @default("not_started") @map("contract_status") @db.VarChar(50)
+  productionStatus  String    @default("not_started") @map("production_status") @db.VarChar(50)
+  logisticsStatus   String    @default("awaiting_shipment") @map("logistics_status") @db.VarChar(50)
+  acceptanceStatus  String    @default("not_arrived") @map("acceptance_status") @db.VarChar(50)
+  isClosed          Boolean   @default(false) @map("is_closed")
+  quotationTotalDismissed Boolean @default(false) @map("quotation_total_dismissed")
+  customer          String?   @db.VarChar(300)
+  team              String?   @db.VarChar(300)
+  closedAt          DateTime? @map("closed_at")
+  pauseReason       String?   @map("pause_reason")
+  initiationDate    DateTime? @map("initiation_date") @db.Date
+  plannedContractDate DateTime? @map("planned_contract_date") @db.Date
+  resultsDate       DateTime? @map("results_date") @db.Date
+  protocolDate      DateTime? @map("protocol_date") @db.Date
+  eisProtocolDate   DateTime? @map("eis_protocol_date") @db.Date
+  eisContractDate   DateTime? @map("eis_contract_date") @db.Date
+  contractDate      DateTime? @map("contract_date") @db.Date
+  productionStartDate DateTime? @map("production_start_date") @db.Date
+  productionEndDate   DateTime? @map("production_end_date") @db.Date
+  paymentDueDate    DateTime? @map("payment_due_date") @db.Date
+  paymentDate       DateTime? @map("payment_date") @db.Date
+  acceptanceDate    DateTime? @map("acceptance_date") @db.Date
+  notes             String?
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  wave          Wave?                        @relation(fields: [waveId], references: [id])
+  quotation     Quotation?                   @relation(fields: [quotationId], references: [id])
+  supplier      Supplier?                    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  agent         Agent?                       @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  partList      PartList?                    @relation(fields: [partListId], references: [id], onDelete: SetNull)
+  decision      ProcurementDecision?         @relation(fields: [decisionId], references: [id], onDelete: SetNull)
+  items         PurchaseOrderItem[]
+  batches       DeliveryBatch[]
+  deliveries    Delivery[]
+  agentBatchOrders AgentBatchOrder[]
+  files         ProcurementFile[]
+  statusHistory PurchaseOrderStatusHistory[]
+
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id               String   @id @default(uuid())
+  purchaseOrderId  String   @map("purchase_order_id")
+  itemId           String?  @map("item_id")
+  partListLineId   String?  @map("part_list_line_id")
+  decimalNumber    String?  @map("decimal_number") @db.VarChar(200)
+  name             String?  @db.VarChar(500)
+  revision         String?  @db.VarChar(50)
+  unitPrice        Decimal? @map("unit_price") @db.Decimal(15, 2)
+  quantityOrdered  Int      @map("quantity_ordered")
+  quantityReceived Int      @default(0) @map("quantity_received")
+  status           String   @default("ordered") @db.VarChar(50) // ordered, partial, received, missing
+
+  // Relations
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  item          Item?         @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  partListLine  PartListLine? @relation(fields: [partListLineId], references: [id], onDelete: SetNull)
+  batchItems    BatchItem[]
+  agentBatchItems AgentBatchItem[]
+
+  @@map("purchase_order_items")
+}
+
+// ============================================
+// БАТЧИ ПОСТАВОК
+// ============================================
+
+model Delivery {
+  id              String    @id @default(uuid())
+  purchaseOrderId String    @map("purchase_order_id")
+  deliveryNumber  Int       @default(1) @map("delivery_number")
+  agentId         String?   @map("agent_id")
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  purchaseOrder PurchaseOrder  @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  agent         Agent?         @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  batches       DeliveryBatch[]
+
+  @@unique([purchaseOrderId, deliveryNumber])
+  @@index([agentId])
+  @@map("deliveries")
+}
+
+model DeliveryBatch {
+  id              String    @id @default(uuid())
+  purchaseOrderId String    @map("purchase_order_id")
+  deliveryId      String?   @map("delivery_id")
+  agentBatchId    String?   @map("agent_batch_id")
+  agentId         String?   @map("agent_id")
+  batchNumber     Int       @map("batch_number")
+  batchDate       DateTime? @map("batch_date") @db.Date
+  status          String    @default("not_shipped") @db.VarChar(50) // not_shipped, in_transit, received, partial
+  trackingNumber  String?   @map("tracking_number") @db.VarChar(200)
+  totalItems      Int       @default(0) @map("total_items")
+  receivedItems   Int       @default(0) @map("received_items")
+  manualWeight    Decimal?  @map("manual_weight") @db.Decimal(20, 6)
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  delivery      Delivery?     @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  agentBatch    AgentBatch?   @relation(fields: [agentBatchId], references: [id], onDelete: SetNull)
+  agent         Agent?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  items         BatchItem[]
+
+  @@index([deliveryId])
+  @@index([agentId])
+  @@map("delivery_batches")
+}
+
+model AgentBatch {
+  id             String    @id @default(uuid())
+  agentId        String    @map("agent_id")
+  number         String    @db.VarChar(100)
+  status         String    @default("forming") @db.VarChar(50) // forming, formed, shipped, in_transit, arrived_office, closed, cancelled
+  shipDate       DateTime? @map("ship_date") @db.Date
+  etaDate        DateTime? @map("eta_date") @db.Date
+  arrivalDate    DateTime? @map("arrival_date") @db.Date
+  trackingNumber String?   @map("tracking_number") @db.VarChar(200)
+  manualWeight   Decimal?  @map("manual_weight") @db.Decimal(20, 6)
+  notes          String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  agent           Agent              @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  orders          AgentBatchOrder[]
+  items           AgentBatchItem[]
+  deliveryBatches DeliveryBatch[]
+
+  @@unique([agentId, number])
+  @@map("agent_batches")
+}
+
+model AgentBatchOrder {
+  id              String   @id @default(uuid())
+  agentBatchId    String   @map("agent_batch_id")
+  purchaseOrderId String   @map("purchase_order_id")
+  notes           String?
+  addedAt         DateTime @default(now()) @map("added_at")
+
+  agentBatch    AgentBatch    @relation(fields: [agentBatchId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([agentBatchId, purchaseOrderId])
+  @@index([purchaseOrderId])
+  @@map("agent_batch_orders")
+}
+
+model AgentBatchItem {
+  id                 String @id @default(uuid())
+  agentBatchId       String @map("agent_batch_id")
+  purchaseOrderItemId String @map("purchase_order_item_id")
+  quantity           Int
+
+  agentBatch       AgentBatch        @relation(fields: [agentBatchId], references: [id], onDelete: Cascade)
+  purchaseOrderItem PurchaseOrderItem @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Cascade)
+
+  @@unique([agentBatchId, purchaseOrderItemId])
+  @@map("agent_batch_items")
+}
+
+model BatchItem {
+  id                  String    @id @default(uuid())
+  batchId             String    @map("batch_id")
+  itemId              String?   @map("item_id")
+  purchaseOrderItemId String?   @map("purchase_order_item_id")
+  decimalNumber       String?   @map("decimal_number") @db.VarChar(200)
+  name                String?   @db.VarChar(500)
+  quantityExpected    Int       @map("quantity_expected")
+  quantityReceived    Int       @default(0) @map("quantity_received")
+  status              String    @default("received") @db.VarChar(50) // received, partial, missing, defective
+  receivedDate        DateTime? @map("received_date") @db.Date
+  notes               String?
+
+  // Relations
+  batch             DeliveryBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  item              Item?              @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  purchaseOrderItem PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id], onDelete: SetNull)
+
+  @@map("batch_items")
+}
+
+// ============================================
+// ВОЛНЫ ЗАКУПОК (СПРАВОЧНИК)
+// ============================================
+
+model Wave {
+  id              String   @id @default(uuid())
+  modelId         String   @map("model_id")
+  waveNumber      Int      @map("wave_number")
+  instancesCount  Int      @map("instances_count")
+  status          String   @default("planned") @db.VarChar(50) // planned, in_progress, completed
+  isSupplementary Boolean  @default(false) @map("is_supplementary")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  model          Model           @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  instances      ModelInstance[]
+  quotations     Quotation[]
+  purchaseOrders PurchaseOrder[]
+  partLists      PartList[]
+
+  @@unique([modelId, waveNumber])
+  @@map("waves")
+}
+
+// ============================================
+// ПОЛЬЗОВАТЕЛИ И БЕЗОПАСНОСТЬ
+// ============================================
+
+model User {
+  id         String    @id @default(uuid())
+  email      String    @unique @db.VarChar(200)
+  password   String    @db.VarChar(255)
+  firstName  String?   @map("first_name") @db.VarChar(100)
+  lastName   String?   @map("last_name") @db.VarChar(100)
+  role       String    @db.VarChar(50)
+  isActive   Boolean   @default(true) @map("is_active")
+  isApproved Boolean   @default(false) @map("is_approved")
+  lastLogin  DateTime? @map("last_login")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  notifications       Notification[]
+  responsibleProjects Project[]      @relation("ProjectResponsible")
+  createdPartLists    PartList[]     @relation("PartListAuthor")
+  approvedPartLists   PartList[]     @relation("PartListApprover")
+  procurementDecisions ProcurementDecision[] @relation("DecisionAuthor")
+  specImports         ModelSpecImport[] @relation("SpecImportAuthor")
+  specChangeReviews   SpecChangeReview[] @relation("SpecChangeReviewer")
+  documentVersions    DocumentVersion[] @relation("DocumentVersionAuthor")
+  contracts           Contract[]       @relation("ContractAuthor")
+
+  @@map("users")
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  type       String   @db.VarChar(50)
+  priority   String   @default("medium") @db.VarChar(20)
+  title      String   @db.VarChar(300)
+  message    String
+  entityType String?  @map("entity_type") @db.VarChar(50)
+  entityId   String?  @map("entity_id")
+  dedupeKey  String?  @unique @map("dedupe_key") @db.VarChar(300)
+  isRead     Boolean  @default(false) @map("is_read")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model AppSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}
+
+// ============================================
+// PART LIST / ЗАКУПОЧНЫЙ ПРОЦЕСС
+// ============================================
+
+model PartList {
+  id          String    @id @default(uuid())
+  projectId   String    @map("project_id")
+  modelId     String    @map("model_id")
+  waveId      String?   @map("wave_id")
+  number      String    @db.VarChar(100)
+  batchSize   Int       @default(1) @map("batch_size")
+  status      String    @default("draft") @db.VarChar(50) // draft, sent, quotes, ordered, completed, cancelled
+  deadline    DateTime? @db.Date
+  notes       String?
+  typeHint            String?   @map("type_hint") @db.VarChar(30)
+  selectedQuotationId String?   @map("selected_quotation_id")
+  approvedAt          DateTime? @map("approved_at")
+  approvedById        String?   @map("approved_by_id")
+  approvalComment     String?   @map("approval_comment")
+  createdById String?   @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  project           Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  model             Model               @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  wave              Wave?               @relation(fields: [waveId], references: [id], onDelete: SetNull)
+  selectedQuotation Quotation?          @relation("PartListSelectedQuotation", fields: [selectedQuotationId], references: [id], onDelete: SetNull)
+  approvedBy        User?               @relation("PartListApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  decision          ProcurementDecision?
+  contract          Contract?
+  createdBy         User?               @relation("PartListAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  lines             PartListLine[]
+  quoteRequests     QuoteRequest[]
+  quotations        Quotation[]
+  purchaseOrders    PurchaseOrder[]
+  files             ProcurementFile[]
+
+  @@map("part_lists")
+}
+
+model PartListLine {
+  id                      String   @id @default(uuid())
+  partListId              String   @map("part_list_id")
+  sourceType              String   @map("source_type") @db.VarChar(20) // node, subnode, item, manual
+  sourceId                String?  @map("source_id")
+  specItemId              String?  @map("spec_item_id")
+  sourcePath              String?  @map("source_path") @db.VarChar(1000)
+  decimalNumber           String   @map("decimal_number") @db.VarChar(200)
+  name                    String   @db.VarChar(500)
+  revision                String?  @db.VarChar(50)
+  itemType                String?  @map("item_type") @db.VarChar(100)
+  material                String?  @db.VarChar(300)
+  finish                  String?  @db.VarChar(300)
+  quantity                Int      @default(1)
+  specQuantityPerInstance Decimal? @map("spec_quantity_per_instance") @db.Decimal(15, 4)
+  safetyFactor            Decimal  @default(1) @map("safety_factor") @db.Decimal(10, 4)
+  totalQuantity           Int      @default(0) @map("total_quantity")
+  comment                 String?
+  sortOrder               Int?     @map("sort_order")
+  selectedQuotationId     String?  @map("selected_quotation_id")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  partList           PartList            @relation(fields: [partListId], references: [id], onDelete: Cascade)
+  specItem           SpecItem?           @relation(fields: [specItemId], references: [id], onDelete: SetNull)
+  selectedQuotation  Quotation?          @relation("PartListLineSelectedQuotation", fields: [selectedQuotationId], references: [id], onDelete: SetNull)
+  quotationItems     QuotationItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+
+  @@index([specItemId])
+  @@map("part_list_lines")
+}
+
+model QuoteRequest {
+  id         String    @id @default(uuid())
+  partListId String    @map("part_list_id")
+  number     String    @db.VarChar(100)
+  deadline   DateTime? @db.Date
+  status     String    @default("sent") @db.VarChar(50) // sent, completed, cancelled
+  notes      String?
+  sentAt     DateTime? @map("sent_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  partList   PartList                @relation(fields: [partListId], references: [id], onDelete: Cascade)
+  recipients QuoteRequestRecipient[]
+  quotations Quotation[]
+  files      ProcurementFile[]
+
+  @@map("quote_requests")
+}
+
+model QuoteRequestRecipient {
+  id          String    @id @default(uuid())
+  requestId   String    @map("request_id")
+  supplierId  String    @map("supplier_id")
+  quotationId String?   @map("quotation_id")
+  status      String    @default("sent") @db.VarChar(50) // sent, received, declined
+  sentAt      DateTime? @map("sent_at")
+  respondedAt DateTime? @map("responded_at")
+  comment     String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  request   QuoteRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  supplier  Supplier     @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  quotation Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+
+  @@unique([requestId, supplierId])
+  @@map("quote_request_recipients")
+}
+
+model ProcurementFile {
+  id              String   @id @default(uuid())
+  partListId      String?  @map("part_list_id")
+  quoteRequestId  String?  @map("quote_request_id")
+  quotationId     String?  @map("quotation_id")
+  purchaseOrderId String?  @map("purchase_order_id")
+  contractId      String?  @map("contract_id")
+  kind            String   @default("other") @db.VarChar(50)
+  isActive        Boolean  @default(true) @map("is_active")
+  version         Int      @default(1)
+  fileName        String   @map("file_name") @db.VarChar(255)
+  originalName    String   @map("original_name") @db.VarChar(500)
+  mimeType        String   @map("mime_type") @db.VarChar(200)
+  size            Int      @default(0)
+  path            String   @db.VarChar(500)
+  uploadedById    String?  @map("uploaded_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  partList      PartList?      @relation(fields: [partListId], references: [id], onDelete: Cascade)
+  quoteRequest  QuoteRequest?  @relation(fields: [quoteRequestId], references: [id], onDelete: Cascade)
+  quotation     Quotation?     @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  contract      Contract?      @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId])
+  @@map("procurement_files")
+}
+
+// Договор: этап заключения договора после решения КК/УЛ и выбора победителя
+model Contract {
+  id          String    @id @default(uuid())
+  partListId  String?   @unique @map("part_list_id")
+  quotationId String?   @map("quotation_id")
+  supplierId  String?   @map("supplier_id")
+  number      String?   @db.VarChar(100)
+  receivedAt  DateTime? @map("received_at") @db.Date
+  status      String    @default("in_progress") @db.VarChar(50) // in_progress, received, signed, closed
+  notes       String?
+  createdById String?   @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  partList  PartList?         @relation(fields: [partListId], references: [id], onDelete: SetNull)
+  quotation Quotation?        @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  supplier  Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  createdBy User?             @relation("ContractAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  files     ProcurementFile[]
+
+  @@index([supplierId])
+  @@index([status])
+  @@map("contracts")
+}
+
+model PurchaseOrderStatusHistory {
+  id              String    @id @default(uuid())
+  purchaseOrderId String    @map("purchase_order_id")
+  track           String    @default("main") @db.VarChar(30)
+  stageCode       String?   @map("stage_code") @db.VarChar(50)
+  status          String    @db.VarChar(50)
+  eventDate       DateTime? @map("event_date") @db.Date
+  plannedDate     DateTime? @map("planned_date") @db.Date
+  source          String    @default("system") @db.VarChar(20)
+  documentId      String?   @map("document_id")
+  comment         String?
+  changedById     String?   @map("changed_by_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@map("purchase_order_status_history")
+}
+
+model ProcurementDecision {
+  id                 String    @id @default(uuid())
+  partListId         String    @unique @map("part_list_id")
+  selectedQuotationId String   @map("selected_quotation_id")
+  decisionType       String    @map("decision_type") @db.VarChar(20) // collegial | personal
+  procurementMethod  String?   @map("procurement_method") @db.VarChar(50)
+  basis              String?
+  nmcdAmount         Decimal?  @map("nmcd_amount") @db.Decimal(15, 2)
+  currency           String    @default("RUB") @db.VarChar(10)
+  protocolNumber     String?   @map("protocol_number") @db.VarChar(100)
+  protocolDate       DateTime? @map("protocol_date") @db.Date
+  decisionDate       DateTime? @map("decision_date") @db.Date
+  approvedAmount     Decimal?  @map("approved_amount") @db.Decimal(15, 2)
+  comment            String?
+  documentId         String?   @map("document_id")
+  createdById        String?   @map("created_by_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  partList          PartList        @relation(fields: [partListId], references: [id], onDelete: Cascade)
+  selectedQuotation Quotation       @relation("DecisionWinnerQuotation", fields: [selectedQuotationId], references: [id], onDelete: Restrict)
+  createdBy         User?           @relation("DecisionAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  purchaseOrders    PurchaseOrder[]
+
+  @@map("procurement_decisions")
+}
+
+// ============================================
+// ПОКРЫТИЕ СПЕЦИФИКАЦИИ ЗАКУПКАМИ
+// ============================================
+
+// Экземпляр / образец версии (серийный номер, статус жизненного цикла)
+model ModelInstance {
+  id             String   @id @default(uuid())
+  versionId      String   @map("version_id")
+  waveId         String?  @map("wave_id")
+  code           String   @db.VarChar(20)
+  name           String?  @db.VarChar(200)
+  serial         String   @unique @db.VarChar(100)
+  serialIsManual Boolean  @default(false) @map("serial_is_manual")
+  status         String   @default("planned") @db.VarChar(50) // planned, in_production, assembled, in_operation, decommissioned
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  version Model @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  wave    Wave? @relation(fields: [waveId], references: [id], onDelete: SetNull)
+
+  @@unique([versionId, code])
+  @@index([versionId])
+  @@index([waveId])
+  @@map("model_instances")
+}
+
+model ModelItemExclusion {
+  id            String   @id @default(uuid())
+  modelId       String   @map("model_id")
+  decimalNumber String   @map("decimal_number") @db.VarChar(200)
+  revision      String   @default("00") @db.VarChar(50)
+  reason        String
+  createdById   String?  @map("created_by_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  model Model @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@unique([modelId, decimalNumber, revision])
+  @@map("model_item_exclusions")
+}
+
+model ModelSpecSnapshot {
+  id         String   @id @default(uuid())
+  modelId    String   @map("model_id")
+  source     String   @db.VarChar(50)
+  sourceRef  String?  @map("source_ref")
+  items      Json
+  capturedAt DateTime @default(now()) @map("captured_at")
+
+  model Model @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@index([modelId, capturedAt])
+  @@map("model_spec_snapshots")
+}
+
+model ModelSpecImport {
+  id           String   @id @default(uuid())
+  modelId      String   @map("model_id")
+  importedById String?  @map("imported_by_id")
+  fileName     String?  @map("file_name") @db.VarChar(500)
+  sourceSheet  String?  @map("source_sheet") @db.VarChar(200)
+  importedAt   DateTime @default(now()) @map("imported_at")
+  stats        Json?
+  changes      Json?
+  snapshot     Json?
+
+  model      Model @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  importedBy User? @relation("SpecImportAuthor", fields: [importedById], references: [id], onDelete: SetNull)
+
+  @@index([modelId, importedAt])
+  @@map("model_spec_imports")
+}
+
+model SpecChangeReview {
+  id            String   @id @default(uuid())
+  modelId       String   @map("model_id")
+  changeKey     String   @map("change_key") @db.VarChar(300)
+  changeVersion String   @map("change_version") @db.VarChar(100)
+  decision      String   @db.VarChar(20)
+  comment       String?
+  reviewedById  String?  @map("reviewed_by_id")
+  reviewedAt    DateTime @default(now()) @map("reviewed_at")
+
+  model      Model @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  reviewer   User? @relation("SpecChangeReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([modelId, changeKey, changeVersion])
+  @@index([modelId])
+  @@map("spec_change_reviews")
+}
+
+model DocumentVersion {
+  id          String   @id @default(uuid())
+  entityType  String   @map("entity_type") @db.VarChar(30)
+  entityId    String   @map("entity_id")
+  version     Int
+  snapshot    Json
+  reason      String?  @db.VarChar(500)
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  createdBy User? @relation("DocumentVersionAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([entityType, entityId, version])
+  @@index([entityType, entityId])
+  @@map("document_versions")
+}
+
+model ChangeLog {
+  id         String   @id @default(uuid())
+  userId     String?  @map("user_id")
+  modelId    String?  @map("model_id")
+  entityType String   @map("entity_type") @db.VarChar(50)
+  entityId   String   @map("entity_id")
+  action     String   @db.VarChar(50)
+  fieldName  String?  @map("field_name") @db.VarChar(100)
+  oldValue   String?  @map("old_value")
+  newValue   String?  @map("new_value")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([modelId, createdAt])
+  @@index([createdAt(sort: Desc)])
+  @@map("change_log")
+}
